@@ -79,6 +79,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.txdffuk.qwdfyt",
+      "note": "sh19",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

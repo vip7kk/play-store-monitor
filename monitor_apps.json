@@ -95,6 +95,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.nedsfj.trdfbe",
+      "note": "sh21",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

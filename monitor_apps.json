@@ -95,6 +95,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.rifbd.rgnhis",
+      "note": "sh22",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

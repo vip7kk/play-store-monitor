@@ -103,6 +103,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.mesd6w.yw3ghg",
+      "note": "sh23",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

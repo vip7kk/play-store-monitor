@@ -1,116 +1,16 @@
 {
   "apps": [
-    {
-      "package_name": "gAAAAABq9YylXKcQNtBhKnY3_BmPu3K8eaCnKevO4rPALdQt8n0oczYU5ybcL2cGkxplnzRv06U2tPzWXpkQbljXY2DenEDA9PGEnuwoSuiz4W1ECUC8km4=",
-      "note": "sh04",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABq9sXZXAZvhoOKf-AL8PDSa4zFUqPCB7dgrp9XoqgdQT3Rowh5rhugAtwJdiaYRw_d_OjcboNi2mS7oRYbcfiokDnbUyB5gEBtR9hZrfEBnj0_5Js=",
-      "note": "sh06",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABq_uGBNSpwXIRExSVcHUIEZWHpnZrXQXPHFBMwjlUecHjkUPMlC5hnTciGhu98nZQBBLMT3U-rWIBRIYB23Ac1U5YEEpjYgTw2bpNiqiTSKJko9Bs=",
-      "note": "sh07",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABq-9dRl-9FKF-lcvaep9cWcKYU93wrUlQ5UWVxQizUvL83eQBNVSm3SvBs09kvJtXwH6g7zhnRVmHpW1nIVVjifOhpurxJljWFjqK1ygVwMzMQiw0=",
-      "note": "sh08",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABq_Xe1pfM5ih-ycwHdnuInxJNiMmyMl2L55uzvgBQLoXyvRK15ArCVFHlMc1jhc91TWTxEu9GOELlaZ38xA_EJcbfdXH6-n4bIt-tKoWUloME_7bQ=",
-      "note": "sh12",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABq_oUHnQlFMqMr5jILhRtzpcZvNXH7sC-De8iISCo4yC92c_OkTrh7h3S0onVj3lVua-Y9ibD97gTxWZUeq10jdUA3XfXzbfoApuYsEgtOC9Od6Q0=",
-      "note": "sh14",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrBpyVSrr-OuGkAUdxWv_nYkWpJI1-JaHOf-ZUvIdZJ7UrVveXqVw3H61BmWRnbH58-ovUAC5GSQwsK8TQjc6Ih-lzY41KwYQWCyMEuPbMQDhPAC8=",
-      "note": "sh16",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrCQTJsbYkQHCWA6RjwiX_qSlU4zpElMIHPZSrAz6qwv_Pr1MF5xylOS5XwPWLKix2ni0Yy6SwAQRP8G0yRtOHZbJ5dU6ExaAxoCJi-9j6d91MYKo=",
-      "note": "sh17",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrCQTJT1k45XM54oLb3siQhlZzYLo-ix5xppeDesJxOrIaLCm9OEA6FKUA8IHjDEVms7r38xtF-bagMweOnQWft4X8ER4P4sMP7_NhnobdwOIn1-k=",
-      "note": "sh18",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrDRO5gFg-VWv9Ux8wspEGGcYV5WlgxKvUa844ofjlyVYQkFkHxwswbMooKq5cBiwj4yp1LqohHQrIX28UxZIzPcgYB-4inSVDpxgWAIR2h0tM630=",
-      "note": "sh19",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrDSNTa6MYZFyJQemVthg8yENVmI5MAS1GA2xPuO-M7gI2hz7tI-WmUF0Xj5Od7GxaF2QfTxQBzk0MlDxiSetJrLZ-FZfYKo98plMUpycguoYHQOQ=",
-      "note": "sh20",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrDlRZToepV5z5O4ZedHrp0nRA4Lg5UBRUSB3y6t1gIRfDS-CFTc4T8ENk5fmh_JLtgnh-XxK9-pl5I1I93zhekp7g-PWwG715Sa1A_OlWNLmi7hA=",
-      "note": "sh21",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrD5P1pmqWWU5W07IDtGS5ldbw6yNJ-rUSPJkYEunVCQd9Pzxdp9TMWsyrwNx7pVT2ISz2sD9wdsFfzo-R3bRTZfhwEjwUn8qf4pa_VHi0bxMA6NE=",
-      "note": "sh22",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    },
-    {
-      "package_name": "gAAAAABrD6KHr4TglGLga-R3nHm9MoOlZCsyM5xOSFoiOlUsFhmdyOmGMD0jrUzdShJdOptG4Iwgpt0sPNt4bcbdjDWIRWUurAEh-gPUF_54yIvQQejFXGc=",
-      "note": "sh23",
-      "countries": [
-        "in"
-      ],
-      "version": 1
-    }
+    "com.dcsukf.emulscf",
+    "com.uwevng.asicvdr",
+    "com.mcrnse.pysehtha",
+    "com.rvngus.zsumhfe",
+    "com.ffdgj.assfhj",
+    "com.bawern.uawthth",
+    "com.cresej.ksgndf",
+    "com.crfawcnn.awbidsvxe",
+    "com.rfgfha.usrghs",
+    "com.crhsds.ubvferyv",
+    "com.nedsfj.trdfbe",
+    "com.mesd6w.yw3ghg"
   ]
 }

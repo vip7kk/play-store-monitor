@@ -95,6 +95,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.shukfde.iuwftn",
+      "note": "sh24",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

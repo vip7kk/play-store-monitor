@@ -363,11 +363,15 @@ def should_check_app(app_cfg: dict, prev_state: dict, now: datetime) -> tuple[bo
         interval_hours = 2 if is_saturday else 1
 
     # 判断距上次检查的时间
+    # 容差 5 分钟：cron 在整点后约 40~60s 触发，而 last_checked 记录的是上次
+    # 运行的实际秒数，导致相邻两次的间隔恒比整小时少几十秒（如 1.999h）。
+    # 不加容差会被误判为"未到间隔"而跳过，使实际查询频率比设定低一档。
+    tolerance_hours = 5 / 60
     if prev and prev.get("last_checked"):
         try:
             last_dt = datetime.fromisoformat(prev["last_checked"])
             hours_since_last = (now - last_dt).total_seconds() / 3600
-            if hours_since_last < interval_hours:
+            if hours_since_last < interval_hours - tolerance_hours:
                 return False, f"距上次检查 {hours_since_last:.1f}h，需间隔 {interval_hours}h"
         except (ValueError, TypeError):
             pass  # 格式错误，直接检查

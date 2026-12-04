@@ -95,6 +95,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.wfdjsd.fgjxfas",
+      "note": "sh25",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

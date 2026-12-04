@@ -12,7 +12,7 @@ Google Play Store 上架监控 + Telegram 提醒机器人
 
 特色功能：
   - 按应用配置上架国家：每个应用必须指定上架目标国家，只查询配置的国家
-  - 按提交类型配置查询频率：首次提交（version=1）12h内不查、之后工作日1h/周六2h一查；更新（version≥2）工作日1h/周六2h一查；周日一律不查（按北京时间）。通过 state.json 比对 version 自动识别首次/更新，无需手动填 submit_time
+  - 按上架状态配置查询频率：首次提交（version=1）12h内不查；未上架应用工作日1h/周六2h一查、周日不查；已上架应用每天每小时一查（含周六周日，便于及时发现下架）。通过 state.json 比对 version 自动识别首次/更新，无需手动填 submit_time
   - 包名强制加密：所有包名使用 Fernet 加密存储，GitHub 仓库中不暴露真实包名，明文推送后自动加密
   - 自动清理：应用上架后若再次下架，自动从 GitHub JSON 中删除该包名
 """
@@ -290,14 +290,10 @@ def should_check_app(app_cfg: dict, prev_state: dict, now: datetime) -> tuple[bo
       - 应用在 state 中，version 未变 → 保持原频率
       - 应用在 state 中，version 变化 → 更新，切换频率
 
-    查询频率规则：
-      - version=1（首次提交上架）：
-        · first_seen_time 后 12 小时内不查询
-        · 12 小时后：工作日每 1 小时，周六每 2 小时
-        · 周日不查询
-      - version≥2（更新）：
-        · 工作日每 1 小时，周六每 2 小时
-        · 周日不查询
+    查询频率规则（按北京时间）：
+      - version=1（首次提交）：first_seen_time 后 12 小时内不查询
+      - 已上架（state.live=true）：每天每小时查一次，含周六、周日（便于及时发现下架）
+      - 未上架 / 尚未确认（state.live=false 或 None）：工作日每 1 小时，周六每 2 小时，周日不查询
       - 缺少 version 字段：默认按更新模式（version=2）处理
 
     返回 (should_check, reason)
@@ -309,13 +305,15 @@ def should_check_app(app_cfg: dict, prev_state: dict, now: datetime) -> tuple[bo
         logger.warning(f"⚠️ {real_pkg} 缺少 version 字段，默认按更新模式处理")
         version = 2
 
-    # 周日一律不查询（按北京时间判断，weekday() 返回 6 = Sunday）
-    if cn_now(now).weekday() == 6:
-        return False, "周日不查询"
-
-    # 从 state 中获取历史信息，判断首次/更新
+    # 从 state 中获取历史信息：是否已上架 + 首次/更新
     prev = prev_state.get(real_pkg)
+    is_live = bool(prev and prev.get("live") is True)
     is_first_submission = True  # 默认视为首次提交
+
+    # 周日：未上架（或尚未确认）的包不查；已上架的包仍每小时查，便于及时发现下架
+    weekday = cn_now(now).weekday()  # 5=周六, 6=周日
+    if weekday == 6 and not is_live:
+        return False, "周日不查询（未上架）"
 
     if prev:
         # 应用已在 state 中 → 不是首次出现
@@ -353,14 +351,12 @@ def should_check_app(app_cfg: dict, prev_state: dict, now: datetime) -> tuple[bo
             except (ValueError, TypeError):
                 pass
 
-    # 确定查询间隔（按北京时间判断周六）
-    is_saturday = cn_now(now).weekday() == 5  # 周六
-    if version == 1:
-        # 首次提交上架：工作日每 1h，周六每 2h
-        interval_hours = 2 if is_saturday else 1
+    # 确定查询间隔：已上架的包周六周日也按 1h；未上架仍是工作日 1h / 周六 2h
+    is_weekend = weekday >= 5  # 5=周六, 6=周日
+    if is_live and is_weekend:
+        interval_hours = 1
     else:
-        # 更新：工作日每 1h，周六每 2h
-        interval_hours = 2 if is_saturday else 1
+        interval_hours = 2 if weekday == 5 else 1
 
     # 判断距上次检查的时间
     # 容差 5 分钟：cron 在整点后约 40~60s 触发，而 last_checked 记录的是上次

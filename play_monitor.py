@@ -12,7 +12,7 @@ Google Play Store 上架监控 + Telegram 提醒机器人
 
 特色功能：
   - 按应用配置上架国家：每个应用必须指定上架目标国家，只查询配置的国家
-  - 按提交类型配置查询频率：首次提交（version=1）12h内不查、之后工作日2h/周六3h一查；更新（version≥2）工作日1h/周六2h一查；周日一律不查（按北京时间）。通过 state.json 比对 version 自动识别首次/更新，无需手动填 submit_time
+  - 按提交类型配置查询频率：首次提交（version=1）12h内不查、之后工作日1h/周六2h一查；更新（version≥2）工作日1h/周六2h一查；周日一律不查（按北京时间）。通过 state.json 比对 version 自动识别首次/更新，无需手动填 submit_time
   - 包名强制加密：所有包名使用 Fernet 加密存储，GitHub 仓库中不暴露真实包名，明文推送后自动加密
   - 自动清理：应用上架后若再次下架，自动从 GitHub JSON 中删除该包名
 """
@@ -293,7 +293,7 @@ def should_check_app(app_cfg: dict, prev_state: dict, now: datetime) -> tuple[bo
     查询频率规则：
       - version=1（首次提交上架）：
         · first_seen_time 后 12 小时内不查询
-        · 12 小时后：工作日每 2 小时，周六每 3 小时
+        · 12 小时后：工作日每 1 小时，周六每 2 小时
         · 周日不查询
       - version≥2（更新）：
         · 工作日每 1 小时，周六每 2 小时
@@ -356,8 +356,8 @@ def should_check_app(app_cfg: dict, prev_state: dict, now: datetime) -> tuple[bo
     # 确定查询间隔（按北京时间判断周六）
     is_saturday = cn_now(now).weekday() == 5  # 周六
     if version == 1:
-        # 首次提交上架：工作日每 2h，周六每 3h
-        interval_hours = 3 if is_saturday else 2
+        # 首次提交上架：工作日每 1h，周六每 2h
+        interval_hours = 2 if is_saturday else 1
     else:
         # 更新：工作日每 1h，周六每 2h
         interval_hours = 2 if is_saturday else 1

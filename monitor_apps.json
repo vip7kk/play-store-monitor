@@ -63,6 +63,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.ytdbf.wuikhg",
+      "note": "sh26",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

@@ -71,6 +71,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.trjhmfd.wefgyj",
+      "note": "sh28",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

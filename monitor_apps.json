@@ -66,7 +66,7 @@
     },
     {
       "package_name": "gAAAAABrFmbwsO4AmBC84T8-TMaf-yg7A4WcXi_Lsihlg1LgcPn0O9XOrBFYT2xJLniwumTy2vT-Qr0zzuWhYsykY8YhgYHr1Ucq6Rn5AIcV-Utw_eSOowU=",
-      "note": "sh27",
+      "note": "sh27/测试通道上架",
       "countries": [
         "in"
       ],
@@ -75,6 +75,14 @@
     {
       "package_name": "gAAAAABrF5wrInb6yl42s3OLAfGkxQ3_908I-muZh14Cdym7_Ft2hpbahZ4U4xQvHdGLwUpdpzV9gMcCc4_sjISVZ8ZS_IcJyGXX9_VgWZGi9ki5ZJ-LXe8=",
       "note": "sh28/测试通道上架",
+      "countries": [
+        "in"
+      ],
+      "version": 1
+    },
+    {
+      "package_name": "com.tfnwj.duihetb",
+      "note": "sh29/测试通道上架",
       "countries": [
         "in"
       ],

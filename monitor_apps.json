@@ -87,6 +87,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.mwvus.rggfhew",
+      "note": "sh30/测试通道上架",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

@@ -103,6 +103,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.xuyijh.trhjyj",
+      "note": "sh32/测试通道上架/so方案",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

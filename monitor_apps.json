@@ -79,6 +79,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.mrgvf.ldsvhb",
+      "note": "sh34/so方案",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

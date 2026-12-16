@@ -79,6 +79,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.weukcs.ugnecjm",
+      "note": "sh35/白包",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

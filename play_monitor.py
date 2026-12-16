@@ -14,7 +14,7 @@ Google Play Store 上架监控 + Telegram 提醒机器人
   - 按应用配置上架国家：每个应用必须指定上架目标国家，只查询配置的国家
   - 按上架状态配置查询频率：首次提交（version=1）12h内不查；未上架应用工作日1h/周六2h一查、周日不查；已上架应用每天每小时一查（含周六周日，便于及时发现下架）。通过 state.json 比对 version 自动识别首次/更新，无需手动填 submit_time
   - 包名强制加密：所有包名使用 Fernet 加密存储，GitHub 仓库中不暴露真实包名，明文推送后自动加密
-  - 版本更新检测：已上架应用重新提审并上线新版本后，自动对比商店版本号并推送更新上线通知（连续两次查到同一新版本才确认，防抓取抖动误报）
+  - 版本更新检测：已上架应用重新提审并上线新版本后，自动对比商店版本号并推送更新上线通知（连续两次查到同一新版本才确认，防抓取抖动误报）；版本号为 Varies with device 的应用改用商店页面更新日期检测
   - 自动清理：应用上架后若再次下架，自动从 GitHub JSON 中删除该包名
 """
 
@@ -31,6 +31,17 @@ from pathlib import Path
 
 import requests
 from google_play_scraper import app as gp_app
+
+# 复用 scraper 内部模块：一次请求既解析应用信息又提取更新日期，避免为日期单独再爬一次页面
+# 若 scraper 版本升级导致内部路径变化，则降级到公开 app()（此时仅版本号检测可用）
+try:
+    from google_play_scraper.constants.request import Formats as _GPFormats
+    from google_play_scraper.utils.request import get as _gp_get, DEFAULT_TIMEOUT as _GP_TIMEOUT
+    from google_play_scraper.features.app import parse_dom as _gp_parse_dom
+    from google_play_scraper.exceptions import NotFoundError as _GPNotFoundError
+    CAN_REUSE_DOM = True
+except Exception:
+    CAN_REUSE_DOM = False
 
 try:
     from cryptography.fernet import Fernet
@@ -245,6 +256,22 @@ def fetch_monitor_list(url: str, encrypt_key: str = "") -> list[dict]:
         return []
 
 
+# ── 从已下载的详情页 HTML 提取「Updated on」日期（零额外请求）──
+def extract_updated_date(dom: str) -> str:
+    """
+    从已下载的 Play 商店详情页 HTML 中提取「Updated on」日期（如 "Dec 15, 2026"）。
+    只做字符串解析，不发起网络请求（HTML 由 check_play_store 同一次下载复用）。
+    google-play-scraper 的 updated 字段常为 None、version 为 Varies with device，
+    此日期作为这类应用检测版本更新的备用信号。找不到返回空字符串。
+    """
+    idx = dom.find("Updated on")
+    if idx >= 0:
+        m = re.search(r"[A-Z][a-z]{2} \d{1,2}, 20\d{2}", dom[idx:idx + 300])
+        if m:
+            return m.group(0)
+    return ""
+
+
 # ── 检查 Play Store 状态（多国查询）───────────────────────
 def check_play_store(package_name: str, countries: list[str], real_package_name: str | None = None) -> dict | None:
     """
@@ -258,11 +285,20 @@ def check_play_store(package_name: str, countries: list[str], real_package_name:
     query_pkg = real_package_name or package_name
     for country in countries:
         try:
-            result = gp_app(
-                app_id=query_pkg,
-                lang=DEFAULT_LANG,
-                country=country,
-            )
+            updated_date = ""
+            if CAN_REUSE_DOM:
+                # 一次请求下载详情页，既解析应用字段又提取更新日期（零额外请求）
+                url = _GPFormats.Detail.build(app_id=query_pkg, lang=DEFAULT_LANG, country=country)
+                try:
+                    dom = _gp_get(url, timeout=_GP_TIMEOUT)
+                except _GPNotFoundError:
+                    url = _GPFormats.Detail.fallback_build(app_id=query_pkg, lang=DEFAULT_LANG)
+                    dom = _gp_get(url, timeout=_GP_TIMEOUT)
+                result = _gp_parse_dom(dom=dom, app_id=query_pkg, url=url)
+                updated_date = extract_updated_date(dom)
+            else:
+                # 降级：内部模块不可用时用公开 API（无法提取更新日期，仅版本号检测可用）
+                result = gp_app(app_id=query_pkg, lang=DEFAULT_LANG, country=country)
             info = {
                 "title": result.get("title", ""),
                 "score": result.get("score", 0),
@@ -271,6 +307,8 @@ def check_play_store(package_name: str, countries: list[str], real_package_name:
                 "free": result.get("free", True),
                 "url": f"https://play.google.com/store/apps/details?id={query_pkg}",
                 "found_in_country": country,
+                # Varies with device 应用用更新日期作为更新检测信号
+                "updated_date": updated_date,
             }
             logger.info(f"{query_pkg} 在 {country_code_to_name(country)} 找到上架")
             return info
@@ -412,8 +450,8 @@ def send_telegram_message(bot_token: str, chat_id: str, text: str):
             logger.error(f"Telegram 通知发送失败 ({target}): {e}")
 
 
-def format_app_info(app_config: dict, play_info: dict | None, app_countries: list[str] | None = None, real_package_name: str | None = None, version_change: tuple[str, str] | None = None) -> str:
-    """格式化应用信息为 Telegram 消息文本。version_change=(旧版本, 新版本) 时生成版本更新通知"""
+def format_app_info(app_config: dict, play_info: dict | None, app_countries: list[str] | None = None, real_package_name: str | None = None, version_change: tuple[str, str] | None = None, date_change: tuple[str, str] | None = None) -> str:
+    """格式化应用信息为 Telegram 消息文本。version_change/date_change=(旧值, 新值) 时生成更新通知"""
     # 优先使用解密后的真实包名用于显示和链接
     display_pkg = real_package_name or app_config.get("package_name", "")
     note = app_config.get("note", "")
@@ -433,9 +471,12 @@ def format_app_info(app_config: dict, play_info: dict | None, app_countries: lis
         if version_change:
             old_ver, new_ver = version_change
             store_version_str = f"\n*商店版本*: `{old_ver}` → `{new_ver}`"
+        elif date_change:
+            old_date, new_date = date_change
+            store_version_str = f"\n*更新日期*: `{old_date}` → `{new_date}`"
         else:
             store_version_str = f"\n*商店版本*: {store_version}" if store_version and store_version != "Varies with device" else ""
-        headline = "🔄 *应用版本已更新上线！*" if version_change else f"🎉 *应用已上架{country_tag}！*"
+        headline = "🔄 *应用版本已更新上线！*" if (version_change or date_change) else f"🎉 *应用已上架{country_tag}！*"
         return (
             f"{headline}\n\n"
             f"*应用名称*: {play_info['title']}\n"
@@ -603,11 +644,17 @@ def run_check_cycle(config: dict, first_run: bool = False):
         if not store_version and prev and prev.get("store_version"):
             store_version = prev["store_version"]
 
+        # 商店页面更新日期（Varies with device 应用无法用版本号检测时的备用信号）
+        updated_date = (play_info or {}).get("updated_date", "")
+        if not updated_date and prev and prev.get("updated_date"):
+            updated_date = prev["updated_date"]
+
         new_state[real_pkg] = {
             "live": is_live,
             "last_checked": datetime.now().isoformat(),
             "version": app_cfg.get("version", 2),
             "store_version": store_version,
+            "updated_date": updated_date,
         }
 
         # 首次出现的应用：记录 first_seen_time（用于 12h 延迟计算）
@@ -640,30 +687,37 @@ def run_check_cycle(config: dict, first_run: bool = False):
             logger.info(f"🎉 {real_pkg} 新上架！")
             msg = format_app_info(app_cfg, play_info, app_countries, real_package_name=real_pkg)
             send_telegram_message(tg["bot_token"], tg["chat_id"], msg)
-        elif prev.get("live") is True and is_live and store_version:
-            # 仍在架：检测商店版本号是否更新（更新版本重新提审上线）
-            old_ver = prev.get("store_version", "")
-            if not old_ver:
-                # 历史 state 无版本记录 → 仅记录基线，不通知
-                logger.info(f"{real_pkg}: 首次记录商店版本 {store_version}，作为更新检测基线")
-            elif store_version == old_ver:
-                # 版本未变，清除待确认缓存
-                if prev.get("pending_version"):
-                    logger.info(f"{real_pkg}: 版本 {store_version} 恢复稳定，清除待确认")
-                new_state[real_pkg]["pending_version"] = ""
-            elif prev.get("pending_version") == store_version:
-                # 连续两次查到同一新版本 → 确认更新上线，发通知
-                logger.info(f"🔄 {real_pkg} 版本更新确认: {old_ver} → {store_version}")
-                msg = format_app_info(app_cfg, play_info, app_countries, real_package_name=real_pkg,
-                                      version_change=(old_ver, store_version))
+        elif prev.get("live") is True and is_live:
+            # 仍在架：检测更新。优先用具体版本号；Varies with device 时改用商店更新日期
+            use_date = not store_version
+            signal_field = "updated_date" if use_date else "store_version"
+            pending_field = "pending_date" if use_date else "pending_version"
+            cur = updated_date if use_date else store_version
+            old = prev.get(signal_field, "")
+            if not cur:
+                # 无任何可用信号（版本号与更新日期都拿不到）→ 跳过检测
+                logger.info(f"{real_pkg}: 无可用更新信号（版本号/更新日期均缺失），跳过更新检测")
+            elif not old:
+                # 历史 state 无该信号记录 → 仅记录基线，不通知（避免升级时全员误报）
+                logger.info(f"{real_pkg}: 首次记录{signal_field} {cur}，作为更新检测基线")
+            elif cur == old:
+                # 信号未变，清除待确认缓存
+                if prev.get(pending_field):
+                    logger.info(f"{real_pkg}: {signal_field} {cur} 恢复稳定，清除待确认")
+                new_state[real_pkg][pending_field] = ""
+            elif prev.get(pending_field) == cur:
+                # 连续两次查到同一新值 → 确认更新上线，发通知
+                logger.info(f"🔄 {real_pkg} 更新确认: {old} → {cur}（{signal_field}）")
+                change_kwargs = {"date_change": (old, cur)} if use_date else {"version_change": (old, cur)}
+                msg = format_app_info(app_cfg, play_info, app_countries, real_package_name=real_pkg, **change_kwargs)
                 send_telegram_message(tg["bot_token"], tg["chat_id"], msg)
-                new_state[real_pkg]["pending_version"] = ""
+                new_state[real_pkg][pending_field] = ""
             else:
-                # 首次观察到新版本 → 记录待确认，下一轮查到同一版本才通知（防抖动）
-                # 基线版本暂不更新，保持 old_ver，否则下一轮无法再对比出变化
-                logger.info(f"{real_pkg}: 疑似版本更新 {old_ver} → {store_version}，等待下次确认")
-                new_state[real_pkg]["store_version"] = old_ver
-                new_state[real_pkg]["pending_version"] = store_version
+                # 首次观察到新值 → 记录待确认，下一轮查到同一值才通知（防抖动）
+                # 基线暂不更新，保持 old，否则下一轮无法再对比出变化
+                logger.info(f"{real_pkg}: 疑似更新 {old} → {cur}（{signal_field}），等待下次确认")
+                new_state[real_pkg][signal_field] = old
+                new_state[real_pkg][pending_field] = cur
         elif prev.get("live") and not is_live:
             # 从上架 → 下架：发送通知 + 自动从 JSON 删除
             logger.warning(f"🚨 {real_pkg} 已下架，将从监控列表中自动删除")

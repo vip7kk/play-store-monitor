@@ -14,7 +14,7 @@ Google Play Store 上架监控 + Telegram 提醒机器人
   - 按应用配置上架国家：每个应用必须指定上架目标国家，只查询配置的国家
   - 按上架状态配置查询频率：首次提交（version=1）12h内不查；未上架应用工作日1h/周六2h一查、周日不查；已上架应用每天每小时一查（含周六周日，便于及时发现下架）。通过 state.json 比对 version 自动识别首次/更新，无需手动填 submit_time
   - 包名强制加密：所有包名使用 Fernet 加密存储，GitHub 仓库中不暴露真实包名，明文推送后自动加密
-  - 版本更新检测：已上架应用重新提审并上线新版本后，自动对比商店版本号并推送更新上线通知（连续两次查到同一新版本才确认，防抓取抖动误报）；版本号为 Varies with device 的应用改用商店页面更新日期检测
+  - 版本更新检测：已上架应用重新提审并上线新版本后，自动对比商店版本号并推送更新上线通知（连续两次查到同一新版本才确认，防抓取抖动误报）；版本号为 Varies with device 的应用改用商店页面更新日期检测（更新日期倒退视为缓存抖动，静默忽略不通知）；内置一次性基线重置常量 BASELINE_RESET_ONCE，用于修正历史误报污染的基线（静默、只执行一次）
   - 自动清理：应用上架后若再次下架，自动从 GitHub JSON 中删除该包名
 """
 
@@ -289,6 +289,35 @@ def format_display_date(date_str: str) -> str:
     if not mm:
         return date_str
     return f"{year}-{mm}-{int(day):02d}"
+
+
+# ── 判断更新日期是否真的变新（防止日期倒退误报）────────────
+def is_date_newer(new_date: str, old_date: str) -> bool:
+    """
+    判断 new_date 是否严格晚于 old_date。
+    两者先经 format_display_date 转成 YYYY-MM-DD，再按字符串比较（该格式字典序即日期顺序）。
+    商店更新日期正常只会前进；出现倒退几乎都是 CDN 缓存/抓取抖动拿到旧页面，
+    因此任一日期无法解析时保守返回 False——宁可不通知，也不误报。
+    """
+    a = format_display_date(new_date)
+    b = format_display_date(old_date)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", b):
+        return False
+    return a > b
+
+
+# ── 一次性基线重置：修正被「日期倒退误报」污染的历史基线 ────
+# 说明：旧版逻辑曾把更新日期基线写成倒退的旧值（如真实 Dec 16 被写成 Dec 15），
+# 修复后若直接检测会把正确日期当成「前进」再误报一次。这里在下一轮运行时把受影响的
+# 包基线强制写回查证过的真实日期，静默不通知，并打标记保证只执行一次。
+# key 用 note 前缀（明文、非敏感，避免写明文包名）；匹配 "sh24" 或 "sh24/xxx"。
+# 重置完成后可将本常量清空或删除；若需再触发一次，改 BASELINE_RESET_VERSION 即可。
+BASELINE_RESET_VERSION = "20261216-v1"
+BASELINE_RESET_ONCE = {
+    "sh24": "Dec 16, 2026",   # com.shukfde.iuwftn
+    "sh28": "Dec 15, 2026",   # com.trjhmfd.wefgyj
+    "sh29": "Dec 16, 2026",   # com.tfnwj.duihetb
+}
 
 
 # ── 检查 Play Store 状态（多国查询）───────────────────────
@@ -668,6 +697,24 @@ def run_check_cycle(config: dict, first_run: bool = False):
         if not updated_date and prev and prev.get("updated_date"):
             updated_date = prev["updated_date"]
 
+        # 一次性基线重置：把被日期倒退误报污染的包基线写回查证过的真实日期，静默不通知
+        note = app_cfg.get("note", "")
+        reset_date = next((d for prefix, d in BASELINE_RESET_ONCE.items()
+                           if note == prefix or note.startswith(prefix + "/")), None)
+        if reset_date and is_live and prev and prev.get("baseline_reset_version") != BASELINE_RESET_VERSION:
+            logger.info(f"{real_pkg}: 一次性基线重置 {updated_date} → {reset_date}（静默，不通知）")
+            new_state[real_pkg] = {
+                "live": is_live,
+                "last_checked": datetime.now().isoformat(),
+                "version": app_cfg.get("version", 2),
+                "store_version": "",
+                "updated_date": reset_date,
+                "baseline_reset_version": BASELINE_RESET_VERSION,
+            }
+            if prev.get("first_seen_time"):
+                new_state[real_pkg]["first_seen_time"] = prev["first_seen_time"]
+            continue
+
         new_state[real_pkg] = {
             "live": is_live,
             "last_checked": datetime.now().isoformat(),
@@ -675,6 +722,9 @@ def run_check_cycle(config: dict, first_run: bool = False):
             "store_version": store_version,
             "updated_date": updated_date,
         }
+        # 保留一次性重置标记，避免下一轮重复重置
+        if prev and prev.get("baseline_reset_version"):
+            new_state[real_pkg]["baseline_reset_version"] = prev["baseline_reset_version"]
 
         # 首次出现的应用：记录 first_seen_time（用于 12h 延迟计算）
         if prev is None:
@@ -723,6 +773,12 @@ def run_check_cycle(config: dict, first_run: bool = False):
                 # 信号未变，清除待确认缓存
                 if prev.get(pending_field):
                     logger.info(f"{real_pkg}: {signal_field} {cur} 恢复稳定，清除待确认")
+                new_state[real_pkg][pending_field] = ""
+            elif use_date and not is_date_newer(cur, old):
+                # 更新日期倒退（如 2026-12-16 → 2026-12-15）：几乎都是 CDN 缓存/抓取抖动拿到旧页面
+                # 不通知，且保留较新的基线，避免下一轮抓到正确日期时反向误报一次更新
+                logger.info(f"{real_pkg}: 更新日期倒退 {old} → {cur}，视为抓取抖动，忽略并保留基线")
+                new_state[real_pkg][signal_field] = old
                 new_state[real_pkg][pending_field] = ""
             elif prev.get(pending_field) == cur:
                 # 连续两次查到同一新值 → 确认更新上线，发通知

@@ -272,6 +272,25 @@ def extract_updated_date(dom: str) -> str:
     return ""
 
 
+# ── 日期显示格式化：Dec 15, 2026 → 2026-12-15 ─────────────
+_MONTH_ABBR = {
+    "Jan": "01", "Feb": "02", "Mar": "03", "Apr": "04", "May": "05", "Jun": "06",
+    "Jul": "07", "Aug": "08", "Sep": "09", "Oct": "10", "Nov": "11", "Dec": "12",
+}
+
+
+def format_display_date(date_str: str) -> str:
+    """把商店页提取的英文日期（如 Dec 15, 2026）转成 2026-12-15；无法解析则原样返回。仅用于显示，不改 state 基线。"""
+    m = re.fullmatch(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", (date_str or "").strip())
+    if not m:
+        return date_str
+    mon, day, year = m.groups()
+    mm = _MONTH_ABBR.get(mon)
+    if not mm:
+        return date_str
+    return f"{year}-{mm}-{int(day):02d}"
+
+
 # ── 检查 Play Store 状态（多国查询）───────────────────────
 def check_play_store(package_name: str, countries: list[str], real_package_name: str | None = None) -> dict | None:
     """
@@ -473,7 +492,7 @@ def format_app_info(app_config: dict, play_info: dict | None, app_countries: lis
             store_version_str = f"\n*商店版本*: `{old_ver}` → `{new_ver}`"
         elif date_change:
             old_date, new_date = date_change
-            store_version_str = f"\n*更新日期*: `{old_date}` → `{new_date}`"
+            store_version_str = f"\n*更新日期*: `{format_display_date(old_date)}` → `{format_display_date(new_date)}`"
         else:
             store_version_str = f"\n*商店版本*: {store_version}" if store_version and store_version != "Varies with device" else ""
         headline = "🔄 *应用版本已更新上线！*" if (version_change or date_change) else f"🎉 *应用已上架{country_tag}！*"

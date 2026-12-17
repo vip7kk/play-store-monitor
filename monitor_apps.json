@@ -71,6 +71,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.ytsgdf.tjaegh",
+      "note": "sh37",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

@@ -123,11 +123,11 @@ jobs:
               content_bytes = Fernet(key.encode()).encrypt(content_bytes)
           payload = base64.b64encode(content_bytes).decode()
 
-          for attempt in range(3):
+          for attempt in range(5):
               try:
                   req = urllib.request.Request(api + "?ref=main", headers=headers)
                   try:
-                      meta = json.load(urllib.request.urlopen(req))
+                      meta = json.load(urllib.request.urlopen(req, timeout=30))
                       sha = meta.get("sha", "")
                   except Exception:
                       sha = ""
@@ -136,11 +136,16 @@ jobs:
                       body["sha"] = sha
                   req = urllib.request.Request(api, data=json.dumps(body).encode(),
                                                headers=headers, method="PUT")
-                  resp = urllib.request.urlopen(req)
+                  resp = urllib.request.urlopen(req, timeout=30)
                   print("state.json committed to repo:", resp.status)
                   break
               except urllib.error.HTTPError as e:
                   print("commit failed:", e.code, e.reason)
                   time.sleep(5)
+              except Exception as e:
+                  print("commit failed (network):", type(e).__name__, e)
+                  time.sleep(5)
+          else:
+              print("::warning::state.json backup to repo failed after 5 attempts; cache still holds latest state")
           PYEOF
           python push_state.py

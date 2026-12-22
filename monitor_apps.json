@@ -95,6 +95,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.msetr.xdytgh",
+      "note": "sh40",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

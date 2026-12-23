@@ -103,6 +103,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.egsgngh.iuesrsdf",
+      "note": "sh41",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

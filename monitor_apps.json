@@ -111,6 +111,14 @@
         "in"
       ],
       "version": 1
+    },
+    {
+      "package_name": "com.rensadbad.uimfhht",
+      "note": "sh42",
+      "countries": [
+        "in"
+      ],
+      "version": 1
     }
   ]
 }

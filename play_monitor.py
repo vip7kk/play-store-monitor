@@ -12,7 +12,7 @@ Google Play Store 上架监控 + Telegram 提醒机器人
 
 特色功能：
   - 按应用配置上架国家：每个应用必须指定上架目标国家，只查询配置的国家
-  - 按上架状态配置查询频率：首次提交（version=1）12h内不查；未上架应用工作日1h/周六2h一查、周日不查；已上架应用每天每小时一查（含周六周日，便于及时发现下架）。通过 state.json 比对 version 自动识别首次/更新，无需手动填 submit_time
+  - 按上架状态配置查询频率：新纳入监控的应用 12h 内不查（自动记录首次发现时间，无需配置 version）；未上架应用工作日1h/周六2h一查、周日不查；已上架应用每天每小时一查（含周六周日，便于及时发现下架）
   - 包名强制加密：所有包名使用 Fernet 加密存储，GitHub 仓库中不暴露真实包名，明文推送后自动加密
   - 版本更新检测：已上架应用重新提审并上线新版本后，自动对比商店版本号并推送更新上线通知（连续两次查到同一新版本才确认，防抓取抖动误报）；版本号为 Varies with device 的应用改用商店页面更新日期检测（更新日期倒退视为缓存抖动，静默忽略不通知）；内置一次性基线重置常量 BASELINE_RESET_ONCE，用于修正历史误报污染的基线（静默、只执行一次）
   - 自动清理：应用上架后若再次下架，自动从 GitHub JSON 中删除该包名
@@ -370,73 +370,44 @@ def check_play_store(package_name: str, countries: list[str], real_package_name:
 # ── 查询频率调度 ──────────────────────────────────────────
 def should_check_app(app_cfg: dict, prev_state: dict, now: datetime) -> tuple[bool, str]:
     """
-    根据提交类型（version）和当前时间判断是否应该检查某个应用。
+    根据上架状态和当前时间判断是否应该检查某个应用。
 
-    首次/更新识别规则（通过 state.json 比对 version）：
-      - 应用不在 state 中 → 新应用，首次提交
-      - 应用在 state 中，version 未变 → 保持原频率
-      - 应用在 state 中，version 变化 → 更新，切换频率
+    首次/更新识别规则（自动，无需配置 version 字段）：
+      - 应用不在 state 中 → 新纳入监控，自动按首次提交处理：
+        记录 first_seen_time，12 小时内不查询（给商店信息同步留时间）
+      - 应用在 state 中 → 非首次提交；后续版本/日期更新由 store_version/updated_date 状态机检测
 
     查询频率规则（按北京时间）：
-      - version=1（首次提交）：first_seen_time 后 12 小时内不查询
       - 已上架（state.live=true）：每天每小时查一次，含周六、周日（便于及时发现下架）
       - 未上架 / 尚未确认（state.live=false 或 None）：工作日每 1 小时，周六每 2 小时，周日不查询
-      - 缺少 version 字段：默认按更新模式（version=2）处理
 
     返回 (should_check, reason)
     """
     real_pkg = app_cfg.get("package_name_decrypted", app_cfg.get("package_name", ""))
-    version = app_cfg.get("version")
 
-    if version is None:
-        logger.warning(f"⚠️ {real_pkg} 缺少 version 字段，默认按更新模式处理")
-        version = 2
-
-    # 从 state 中获取历史信息：是否已上架 + 首次/更新
+    # 从 state 中获取历史信息：是否已上架 + 是否首次纳入监控
     prev = prev_state.get(real_pkg)
     is_live = bool(prev and prev.get("live") is True)
-    is_first_submission = True  # 默认视为首次提交
 
     # 周日：未上架（或尚未确认）的包不查；已上架的包仍每小时查，便于及时发现下架
     weekday = cn_now(now).weekday()  # 5=周六, 6=周日
     if weekday == 6 and not is_live:
         return False, "周日不查询（未上架）"
 
-    if prev:
-        # 应用已在 state 中 → 不是首次出现
-        is_first_submission = False
-        prev_version = prev.get("version", 1)
-        if prev_version != version:
-            # version 变化 → 视为更新
-            logger.info(f"🔄 {real_pkg} version 从 {prev_version} 变为 {version}，视为更新")
+    if prev is None:
+        # 新纳入监控的包：本轮跳过（run_check_cycle 会记录 first_seen_time），下轮起走 12h 延迟
+        return False, "首次提交，尚未记录 first_seen_time，本轮跳过"
 
-    if version == 1 and is_first_submission:
-        # 首次提交且第一次出现：12 小时内不查询
-        # first_seen_time 在 run_check_cycle 中首次记录时设置为当前时间
-        first_seen_time = prev.get("first_seen_time") if prev else None
-        if first_seen_time:
-            try:
-                first_seen_dt = datetime.fromisoformat(first_seen_time)
-                hours_since_first = (now - first_seen_dt).total_seconds() / 3600
-                if hours_since_first < 12:
-                    return False, f"首次提交后 {hours_since_first:.1f}h，12h内不查询"
-            except (ValueError, TypeError):
-                logger.warning(f"⚠️ {real_pkg} first_seen_time 格式无效: {first_seen_time}")
-        else:
-            # 还没记录 first_seen_time（本轮首次发现），跳过本轮（下轮会记录）
-            return False, "首次提交，尚未记录 first_seen_time，本轮跳过"
-
-    if version == 1 and not is_first_submission:
-        # version=1 但不是新应用 → 仍在首次提交模式
-        first_seen_time = prev.get("first_seen_time")
-        if first_seen_time:
-            try:
-                first_seen_dt = datetime.fromisoformat(first_seen_time)
-                hours_since_first = (now - first_seen_dt).total_seconds() / 3600
-                if hours_since_first < 12:
-                    return False, f"首次提交后 {hours_since_first:.1f}h，12h内不查询"
-            except (ValueError, TypeError):
-                pass
+    # 首次纳入监控后 12 小时内不查询
+    first_seen_time = prev.get("first_seen_time")
+    if first_seen_time:
+        try:
+            first_seen_dt = datetime.fromisoformat(first_seen_time)
+            hours_since_first = (now - first_seen_dt).total_seconds() / 3600
+            if hours_since_first < 12:
+                return False, f"首次提交后 {hours_since_first:.1f}h，12h内不查询"
+        except (ValueError, TypeError):
+            logger.warning(f"⚠️ {real_pkg} first_seen_time 格式无效: {first_seen_time}")
 
     # 确定查询间隔：已上架的包周六周日也按 1h；未上架仍是工作日 1h / 周六 2h
     is_weekend = weekday >= 5  # 5=周六, 6=周日
@@ -671,13 +642,12 @@ def run_check_cycle(config: dict, first_run: bool = False):
                 new_state[real_pkg] = {
                     "live": None,
                     "last_checked": "",
-                    "version": app_cfg.get("version", 2),
                     "first_seen_time": datetime.now().isoformat(),
                     "placeholder_reason": "new",  # 新应用初始化占位
                 }
             continue
 
-        logger.info(f"检查: {real_pkg} (version={app_cfg.get('version', '?')}) | 目标国家: {','.join(countries_to_names(app_countries))}")
+        logger.info(f"检查: {real_pkg} | 目标国家: {','.join(countries_to_names(app_countries))}")
 
         prev = prev_state.get(real_pkg)
 
@@ -706,7 +676,6 @@ def run_check_cycle(config: dict, first_run: bool = False):
             new_state[real_pkg] = {
                 "live": is_live,
                 "last_checked": datetime.now().isoformat(),
-                "version": app_cfg.get("version", 2),
                 "store_version": "",
                 "updated_date": reset_date,
                 "baseline_reset_version": BASELINE_RESET_VERSION,
@@ -718,7 +687,6 @@ def run_check_cycle(config: dict, first_run: bool = False):
         new_state[real_pkg] = {
             "live": is_live,
             "last_checked": datetime.now().isoformat(),
-            "version": app_cfg.get("version", 2),
             "store_version": store_version,
             "updated_date": updated_date,
         }
@@ -730,9 +698,8 @@ def run_check_cycle(config: dict, first_run: bool = False):
         if prev is None:
             new_state[real_pkg]["first_seen_time"] = datetime.now().isoformat()
         elif prev.get("first_seen_time"):
-            # 已有应用，保留原有的 first_seen_time
+            # 已有应用，保留原有的 first_seen_time（12h 冷却只对首次纳入监控生效）
             new_state[real_pkg]["first_seen_time"] = prev["first_seen_time"]
-            # version 变化时保留原有 first_seen_time（更新不需要 12h 延迟）
         if prev is None and first_run:
             logger.info(f"首次检查 {real_pkg}: {'已上架' if is_live else '未上架'}")
             msg = format_app_info(app_cfg, play_info, app_countries, real_package_name=real_pkg)

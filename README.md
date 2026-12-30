@@ -9,6 +9,7 @@
 - **包名强制加密**：推送明文包名到 GitHub 后自动加密，仓库中永远只存储加密后的包名，不允许明文，无需手动加密
 - **版本更新检测**：已上架应用重新提审并上线新版本后，自动对比商店版本号并推送「版本已更新上线」通知（显示旧版本 → 新版本）。连续两次查到同一新版本才确认，防止抓取抖动误报。版本号显示为 `Varies with device` 的应用，改用商店页面「更新日期」检测（显示旧日期 → 新日期）；更新日期若倒退（如 2026-12-16 → 2026-12-15）视为抓取抖动，静默忽略、不推送通知。脚本内置一次性基线重置常量 `BASELINE_RESET_ONCE`（按 note 前缀匹配），用于修正历史误报污染基线，执行后自动打标记、只跑一次，全程静默不通知
 - **自动清理**：应用上架后若再次下架，自动从 GitHub JSON 中删除该包名，无需手动维护
+- **Lark 同步播报（可选）**：在仓库 Secrets 配置 `LARK_WEBHOOK_URL`（飞书/Lark 自定义机器人 Webhook）后，下架通知同步推送到飞书群；未配置时仅走 Telegram
 - **状态对比**：通过 state.json 记录上次状态、商店版本号和更新日期，仅在变化时推送通知（避免重复打扰）
 - **双模式运行**：GitHub Actions 定时触发（推荐）或本地服务器持续运行
 - **安全配置**：敏感信息通过 GitHub Actions Secrets 管理，不硬编码在代码中
@@ -277,6 +278,7 @@ GitHub Actions 每小时触发一次脚本，脚本内部根据每个应用的�
 | `加密密钥` | `ENCRYPT_KEY` | `monitor.encrypt_key` | Fernet 加密密钥（必填，包名强制加密） | - |
 | 检查间隔 | `MONITOR_INTERVAL` | `monitor.check_interval_minutes` | 本地模式检查频率（分钟） | 10 |
 | 仓库 | `GITHUB_REPOSITORY` | `github.repository` | Actions 自动提供 | - |
+| Lark Webhook | `LARK_WEBHOOK_URL` | `lark.webhook_url` | 可选，配置后下架通知同步播报到飞书群 | 未配置 |
 
 > **查询国家**由各应用在 `monitor_apps.json` 的 `countries` 字段单独配置，无全局默认列表。
 

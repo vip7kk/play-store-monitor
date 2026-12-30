@@ -16,6 +16,7 @@ Google Play Store 上架监控 + Telegram 提醒机器人
   - 包名强制加密：所有包名使用 Fernet 加密存储，GitHub 仓库中不暴露真实包名，明文推送后自动加密
   - 版本更新检测：已上架应用重新提审并上线新版本后，自动对比商店版本号并推送更新上线通知（连续两次查到同一新版本才确认，防抓取抖动误报）；版本号为 Varies with device 的应用改用商店页面更新日期检测（更新日期倒退视为缓存抖动，静默忽略不通知）；内置一次性基线重置常量 BASELINE_RESET_ONCE，用于修正历史误报污染的基线（静默、只执行一次）
   - 自动清理：应用上架后若再次下架，自动从 GitHub JSON 中删除该包名
+  - Lark 同步播报（可选）：配置 LARK_WEBHOOK_URL 环境变量后，下架通知同步推送到飞书群；未配置时仅走 Telegram，不影响主流程
 """
 
 import json
@@ -155,6 +156,7 @@ def load_config() -> dict:
       GITHUB_REPOSITORY（Actions 自动提供）
       ENCRYPT_KEY（包名加密密钥）
       MONITOR_INTERVAL
+      LARK_WEBHOOK_URL（可选，飞书/Lark 自定义机器人 Webhook，配置后下架通知同步播报）
     """
     file_config = {}
     if CONFIG_PATH.exists():
@@ -166,6 +168,7 @@ def load_config() -> dict:
     gh_url = os.environ.get("GH_CONFIG_URL") or file_config.get("github", {}).get("config_url", "")
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or file_config.get("github", {}).get("token", "")
     encrypt_key = os.environ.get("ENCRYPT_KEY") or file_config.get("monitor", {}).get("encrypt_key", "")
+    lark_webhook = os.environ.get("LARK_WEBHOOK_URL") or file_config.get("lark", {}).get("webhook_url", "")
 
     if not bot_token:
         logger.error("缺少 Bot Token！设置 TG_BOT_TOKEN 环境变量或在 config.json 中填写")
@@ -185,6 +188,9 @@ def load_config() -> dict:
             "bot_token": bot_token,
             "chat_id": chat_id,
         },
+        "lark": {
+            "webhook_url": lark_webhook,
+        },
         "github": {
             "config_url": gh_url,
             "token": gh_token,
@@ -200,7 +206,7 @@ def load_config() -> dict:
             "encrypt_key": encrypt_key,
         },
     }
-    logger.info(f"配置加载完成 | Token: {bot_token[:10]}... | Chat ID: {chat_id} | GH Token: {'有' if gh_token else '无'} | 加密: {'有' if encrypt_key else '无'}")
+    logger.info(f"配置加载完成 | Token: {bot_token[:10]}... | Chat ID: {chat_id} | GH Token: {'有' if gh_token else '无'} | 加密: {'有' if encrypt_key else '无'} | Lark: {'有' if lark_webhook else '未配置'}")
     return config
 
 
@@ -467,6 +473,31 @@ def send_telegram_message(bot_token: str, chat_id: str, text: str):
                 logger.info(f"Telegram 通知已发送 ({target})")
         except Exception as e:
             logger.error(f"Telegram 通知发送失败 ({target}): {e}")
+
+
+def send_lark_message(webhook_url: str, text: str):
+    """
+    通过飞书/Lark 自定义机器人 Webhook 发送文本消息。
+    - 未配置 webhook_url 时静默跳过（Lark 播报是可选功能）
+    - 发送失败仅记录日志，不影响 Telegram 主通知通道
+    - 消息为纯文本（飞书 text 类型不解析 Markdown）
+    """
+    if not webhook_url:
+        return
+    payload = {"msg_type": "text", "content": {"text": text}}
+    try:
+        resp = requests.post(webhook_url, json=payload, timeout=15)
+        try:
+            data = resp.json()
+            code = data.get("code", data.get("StatusCode", -1))
+        except ValueError:
+            code = -1
+        if resp.status_code != 200 or code != 0:
+            logger.error(f"Lark 通知发送失败: HTTP {resp.status_code} {resp.text[:200]}")
+        else:
+            logger.info("Lark 通知已发送")
+    except Exception as e:
+        logger.error(f"Lark 通知发送失败: {e}")
 
 
 def format_app_info(app_config: dict, play_info: dict | None, app_countries: list[str] | None = None, real_package_name: str | None = None, version_change: tuple[str, str] | None = None, date_change: tuple[str, str] | None = None) -> str:
@@ -769,6 +800,13 @@ def run_check_cycle(config: dict, first_run: bool = False):
                 f"*备注*: {app_cfg.get('note', '')}"
             )
             send_telegram_message(tg["bot_token"], tg["chat_id"], msg)
+            # Lark 同步播报（纯文本，固定含"下架"关键词，匹配机器人安全校验；未配置时静默跳过）
+            lark_msg = (
+                f"🚨 应用已下架，自动移除监控\n\n"
+                f"包名: {real_pkg}\n"
+                f"备注: {app_cfg.get('note', '')}"
+            )
+            send_lark_message(config.get("lark", {}).get("webhook_url", ""), lark_msg)
             packages_to_remove.append(real_pkg)
             # 下架的包名不再保留状态
             del new_state[real_pkg]

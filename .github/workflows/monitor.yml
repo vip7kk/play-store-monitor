@@ -16,6 +16,14 @@ on:
         options:
           - 'false'
           - 'true'
+      test_lark:
+        description: '测试 Lark 播报？发送一条测试消息到飞书群'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: write
@@ -71,6 +79,34 @@ jobs:
           else
             echo "No state.json in repo (HTTP $code), starting with empty state"
           fi
+
+      - name: Test Lark notification
+        if: github.event.inputs.test_lark == 'true'
+        env:
+          LARK_WEBHOOK_URL: ${{ secrets.LARK_WEBHOOK_URL }}
+        run: |
+          python - <<'PYEOF'
+          import os, json, urllib.request
+          url = os.environ.get("LARK_WEBHOOK_URL", "")
+          if not url:
+              print("::error::LARK_WEBHOOK_URL 未配置")
+              raise SystemExit(1)
+          text = "🚨 下架播报链路测试：Lark Webhook 已配置成功，此消息为测试，不代表任何应用下架"
+          body = json.dumps({"msg_type": "text", "content": {"text": text}}).encode()
+          req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+          try:
+              resp = urllib.request.urlopen(req, timeout=30)
+              result = json.load(resp)
+              print("Lark response:", result)
+              if result.get("code") == 0:
+                  print("✅ 测试消息已发送，请到飞书群确认收到")
+              else:
+                  print("::error::飞书返回错误 code=%s msg=%s" % (result.get("code"), result.get("msg")))
+                  raise SystemExit(1)
+          except Exception as e:
+              print("::error::发送失败:", type(e).__name__, e)
+              raise SystemExit(1)
+          PYEOF
 
       - name: Run monitor (normal)
         if: github.event.inputs.first_run != 'true'
